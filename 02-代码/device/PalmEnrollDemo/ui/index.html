@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>刷掌支付</title>
+<link rel="stylesheet" href="theme/colors_and_type.css">
+<link rel="stylesheet" href="theme/components.css">
+<link rel="stylesheet" href="theme/utilities.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- ============ 消费者视图（默认） ============ -->
+<section class="cust" id="custView">
+
+  <header class="cust-top">
+    <span class="cust-brand">
+      <i data-lucide="scan-face"></i>
+      <span>刷掌支付</span>
+    </span>
+    <button class="cust-gear" id="btnToOperator" title="切换操作台（F2）">
+      <i data-lucide="settings-2"></i><span>操作台</span>
+    </button>
+  </header>
+
+  <main class="cust-main">
+    <!-- 采集舞台：外圈进度环 + 内圈画面（注册时显示实时画面） -->
+    <div class="cust-stage" id="custStage">
+      <svg class="stage-ring" viewBox="0 0 240 240" aria-hidden="true">
+        <circle class="ring-track" cx="120" cy="120" r="112"></circle>
+        <circle class="ring-progress" id="ringProgress" cx="120" cy="120" r="112"></circle>
+      </svg>
+      <div class="stage-hole" id="stageHole">
+        <i data-lucide="hand"></i>
+      </div>
+    </div>
+
+    <h1 class="cust-title" id="custTitle">请将手掌悬于感应区</h1>
+    <p class="cust-sub" id="custSub">保持手掌平稳，约 1 秒完成识别</p>
+
+    <!-- 付款人（脱敏） -->
+    <div class="cust-person" id="custPerson" hidden>
+      <div class="cust-avatar" id="custAvatar">—</div>
+      <div class="cust-name" id="custName">—</div>
+    </div>
+
+    <!-- 应付金额 -->
+    <div class="cust-amount" id="custAmount" hidden>
+      <span class="cust-amount-cur">¥</span><span id="custAmountNum">0.00</span>
+    </div>
+
+    <!-- 注册三次采集进度 -->
+    <div class="cust-steps" id="custSteps" hidden>
+      <span class="step-dot"></span><span class="step-dot"></span><span class="step-dot"></span>
+    </div>
+
+    <!-- 未识别失败态：给用户明确反馈与注册入口 -->
+    <div class="cust-fail" id="custFail" hidden>
+      <button class="btn btn-primary btn-lg" id="btnCustRegister">
+        <i data-lucide="user-plus"></i> 立即注册
+      </button>
+      <button class="btn btn-secondary btn-lg" id="btnCustRetry">
+        <i data-lucide="rotate-ccw"></i> 重新识别
+      </button>
+    </div>
+  </main>
+
+  <!-- 注册姓名输入层 -->
+  <div class="cust-name-layer" id="custNameLayer" hidden>
+    <div class="cust-name-card">
+      <h2>请输入您的姓名</h2>
+      <p class="xl-caption">用于创建支付账户，注册后即可刷掌支付</p>
+      <input class="input" id="custNameInput" type="text" maxlength="12"
+             placeholder="例如：张三" autocomplete="off">
+      <div class="cust-name-actions">
+        <button class="btn btn-ghost" id="btnNameCancel">取消</button>
+        <button class="btn btn-primary" id="btnNameOk">开始采集</button>
+      </div>
+      <p class="cust-name-tip" id="custNameTip"></p>
+    </div>
+  </div>
+
+  <footer class="cust-foot">
+    <span class="cust-dot" id="custDot"></span>
+    <span id="custHint">掌静脉识别 · 非接触支付</span>
+  </footer>
+
+  <!-- 结果浮层 -->
+  <div class="cust-result" id="custResult" hidden>
+    <div class="cust-result-inner">
+      <div class="cust-result-icon" id="custResultIcon"><i data-lucide="check"></i></div>
+      <div class="cust-result-title" id="custResultTitle">支付成功</div>
+      <div class="cust-result-amount" id="custResultAmount"></div>
+      <div class="cust-result-hint" id="custResultHint">3 秒后自动返回</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 操作台视图（收银员） ============ -->
+<section class="ops" id="opsView" hidden>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-logo"><i data-lucide="scan-face"></i></span>
+      <div class="brand-text">
+        <strong>刷掌支付 · 操作台</strong>
+        <span class="xl-caption">收银员视图（F2 返回大屏）</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="status-pill">
+        <span class="status-dot status-dot--muted" id="deviceDot"></span>
+        <span id="deviceText">正在检测</span>
+      </span>
+      <span class="tag tag-default tag-pill">分区 0</span>
+      <button class="btn btn-ghost btn-sm" id="btnToCustomer">
+        <i data-lucide="monitor"></i> 返回大屏
+      </button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="col-left">
+      <section class="stage">
+        <div class="stage-head">
+          <div>
+            <h1 class="xl-h4" id="stageTitle">等待操作</h1>
+            <p class="xl-caption" id="stageSub">点击右侧「注册掌静脉」或「刷掌识别」开始</p>
+          </div>
+          <span class="tag tag-primary tag-pill" id="stageTag">空闲</span>
+        </div>
+
+        <div class="stage-slot" id="previewSlot">
+          <div class="stage-placeholder" id="placeholder">
+            <i data-lucide="hand"></i>
+            <p class="empty-title" id="placeholderTitle">采集画面</p>
+            <p class="empty-hint" id="placeholderHint">开始注册或识别后在此显示</p>
+          </div>
+        </div>
+
+        <div class="stage-foot">
+          <span class="status-dot status-dot--info status-dot--pulse" id="liveDot"></span>
+          <span class="xl-caption" id="stageHint">采集画面将在开始时自动显示</span>
+        </div>
+      </section>
+
+      <div class="card log-card">
+        <div class="result-head">
+          <h2 class="xl-h4">事件日志</h2>
+          <button class="btn btn-ghost btn-sm" id="btnClearLog">清空</button>
+        </div>
+        <ul class="log-list" id="logList"></ul>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="card card-default">
+        <h2 class="xl-h4">持卡人身份</h2>
+        <label class="field-label" for="nameInput">姓名 / 模板键</label>
+        <input class="input" id="nameInput" type="text" placeholder="例如：测试A" autocomplete="off">
+        <div class="actions">
+          <button class="btn btn-primary btn-lg" id="btnEnroll">
+            <i data-lucide="user-plus"></i> 注册掌静脉
+          </button>
+          <button class="btn btn-secondary btn-lg" id="btnIdentify">
+            <i data-lucide="scan-line"></i> 刷掌识别
+          </button>
+        </div>
+      </div>
+
+      <div class="card card-default result-card" id="resultCard">
+        <div class="result-head">
+          <h2 class="xl-h4">收款</h2>
+          <span class="badge neutral" id="resultBadge">待识别</span>
+        </div>
+        <div class="result-name" id="resultName">—</div>
+        <p class="xl-caption" id="resultMeta">尚无识别记录</p>
+
+        <div class="pay-zone" id="payZone" hidden>
+          <div class="pay-row">
+            <div class="pay-amount">
+              <label class="field-label" for="amountInput">收款金额（元）</label>
+              <input class="input" id="amountInput" type="text" inputmode="decimal"
+                     placeholder="12.00" autocomplete="off">
+            </div>
+            <button class="btn btn-primary" id="btnPay">
+              <i data-lucide="wallet"></i> 确认收款
+            </button>
+          </div>
+          <p class="pay-tip" id="payTip">当前余额 — 元</p>
+        </div>
+
+        <div class="pay-receipt" id="payReceipt" hidden>
+          <div class="receipt-row"><span>流水号</span><code id="rcptTxn">—</code></div>
+          <div class="receipt-row"><span>扣款后余额</span><strong id="rcptBalance">—</strong></div>
+          <div class="receipt-row receipt-err" id="rcptErrRow" hidden>
+            <span>失败原因</span><em id="rcptErr">—</em>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</section>
+
+<script src="theme/theme.js"></script>
+<script src="theme/assets/icons/lucide.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

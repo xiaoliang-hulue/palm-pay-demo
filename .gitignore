@@ -1,0 +1,27 @@
+# 设备端构建产物（本机可重新生成）
+02-代码/device/**/bin/
+02-代码/device/**/obj/
+
+# 设备厂商 SDK / OCX 安装包（体积大，随设备提供，不进仓库）
+02-代码/device/PalmEnrollDemo/sdk/
+
+# 数据库与掌静脉原始数据
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.bin
+
+# 交付包、素材原图与临时产物
+04-交付/
+05-素材/
+.trae-html-share-packages/
+.screenshots/
+
+# Python
+__pycache__/
+*.pyc
+
+# 系统
+Thumbs.db
+desktop.ini

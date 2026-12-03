@@ -1,0 +1,578 @@
+/* 小亮主题 — 设计 Token 与排版工具类
+ *
+ * 本文件的 Token 区块（AUTO-TOKENS 标记之间）由 build-tokens.mjs 从 css.json 自动生成。
+ * 请勿手动修改标记区内容；如需改 Token，编辑 css.json 后运行 `npm run build:tokens`。
+ * 深色值只定义一次，[data-theme="dark"] 与 @media(prefers-color-scheme: dark) 两处同步产出。
+ */
+
+/* @@TOKENS-START@@ */
+:root {
+  color-scheme: light;
+  --primary-50: #f0f5ff;
+  --primary-100: #dbe6ff;
+  --primary-200: #b3cdff;
+  --primary-300: #85adff;
+  --primary-400: #5b8ff9;
+  --primary-500: #3b82f6;
+  --primary-600: #2563eb;
+  --primary-700: #1d4ed8;
+  --primary-800: #1e40af;
+  --primary-900: #1e3a8a;
+  --primary-950: #172554;
+  --gray-0: #ffffff;
+  --gray-50: #fafafa;
+  --gray-100: #f5f5f5;
+  --gray-200: #e5e5e5;
+  --gray-300: #d4d4d4;
+  --gray-400: #a3a3a3;
+  --gray-500: #737373;
+  --gray-600: #525252;
+  --gray-700: #404040;
+  --gray-800: #262626;
+  --gray-900: #171717;
+  --gray-950: #0a0a0a;
+  --accent-50: #ecfdf8;
+  --accent-100: #d0f7ed;
+  --accent-200: #a7eedc;
+  --accent-300: #72dfc8;
+  --accent-400: #3dc7ad;
+  --accent-500: #14a895;
+  --accent-600: #0f766e;
+  --accent-700: #115e59;
+  --accent-800: #134e4a;
+  --accent-900: #123a38;
+  --accent-950: #062a28;
+  --gold-50: #fffbeb;
+  --gold-100: #fef3c7;
+  --gold-200: #fde68a;
+  --gold-300: #fcd34d;
+  --gold-400: #fbbf24;
+  --gold-500: #f59e0b;
+  --gold-600: #d97706;
+  --gold-700: #a16207;
+  --gold-800: #854d0e;
+  --gold-900: #713f12;
+  --gold-950: #422006;
+  --success: #0f766e;
+  --success-bg: #ecfdf8;
+  --warning: #b45309;
+  --warning-bg: #fffbeb;
+  --fav-on: #a16207;
+  --error: #b91c1c;
+  --error-bg: #fef2f2;
+  --info: var(--primary-600);
+  --info-bg: var(--primary-50);
+  --color-background: #fdfcfb;
+  --color-surface: #fffefd;
+  --color-surface-elevated: #ffffff;
+  --color-surface-muted: #f7f5f2;
+  --color-border: #e5dfd9;
+  --color-border-subtle: #f0ebe6;
+  --color-text: #171717;
+  --color-text-secondary: #525252;
+  --color-text-muted: #a3a3a3;
+  --color-text-subtle: #677183;
+  --color-text-disabled: #c2bbb3;
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-subtle: #f0f5ff;
+  --color-on-primary: #ffffff;
+  --color-accent: #0f766e;
+  --color-accent-hover: #115e59;
+  --color-accent-subtle: #ecfdf8;
+  --color-on-accent: #ffffff;
+  --color-gold: #a16207;
+  --color-gold-hover: #854d0e;
+  --color-gold-subtle: #fffbeb;
+  --color-on-gold: #ffffff;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SFMono-Regular", "SF Mono", "Roboto Mono", "Consolas", "Liberation Mono", monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+  --text-4xl: 36px;
+  --text-5xl: 48px;
+  --font-normal: 400;
+  --font-medium: 500;
+  --font-semibold: 600;
+  --font-bold: 700;
+  --radius-none: 0px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+  --motion-duration-fast: 120ms;
+  --motion-duration-base: 180ms;
+  --motion-duration-slow: 280ms;
+  --motion-duration-emphasis: 420ms;
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --motion-distance-sm: 4px;
+  --motion-distance-md: 8px;
+  --motion-distance-lg: 16px;
+  --motion-scale-press: 0.98;
+  --motion-scale-hover: 1.015;
+  --motion-stagger-step: 45ms;
+  --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 12px 28px -6px rgba(0, 0, 0, 0.08);
+  --shadow-xl: 0 24px 48px -10px rgba(0, 0, 0, 0.10);
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+  --container-max: 1280px;
+}
+
+:root[data-theme="dark"],
+.dark {
+  color-scheme: dark;
+  --primary-50: #0f1f4d;
+  --primary-100: #162b66;
+  --primary-200: #1e3d8f;
+  --primary-300: #2754b8;
+  --primary-400: #356de3;
+  --primary-500: #4b85f6;
+  --primary-600: #6394fa;
+  --primary-700: #85adff;
+  --primary-800: #bacff7;
+  --primary-900: #dfe9fb;
+  --primary-950: #f2f5fd;
+  --gray-0: #0a0a0a;
+  --gray-50: #111111;
+  --gray-100: #1a1a1a;
+  --gray-200: #262626;
+  --gray-300: #404040;
+  --gray-400: #525252;
+  --gray-500: #737373;
+  --gray-600: #a3a3a3;
+  --gray-700: #d4d4d4;
+  --gray-800: #e5e5e5;
+  --gray-900: #f5f5f5;
+  --gray-950: #ffffff;
+  --accent-50: #123b35;
+  --accent-100: #155044;
+  --accent-200: #176657;
+  --accent-300: #178a74;
+  --accent-400: #20ad93;
+  --accent-500: #35c9ad;
+  --accent-600: #5eead4;
+  --accent-700: #7dd3c0;
+  --accent-800: #a8eadb;
+  --accent-900: #d1f7ec;
+  --accent-950: #ecfdf8;
+  --gold-50: #3d3115;
+  --gold-100: #5a4519;
+  --gold-200: #7a5c1c;
+  --gold-300: #a8781f;
+  --gold-400: #d19a2d;
+  --gold-500: #e7b64f;
+  --gold-600: #f0c86b;
+  --gold-700: #f7d98f;
+  --gold-800: #fae7b3;
+  --gold-900: #fdf3d4;
+  --gold-950: #fffbeb;
+  --success: #5eead4;
+  --success-bg: #123b35;
+  --warning: #f2c146;
+  --warning-bg: #5c3d12;
+  --fav-on: #f0c86b;
+  --error: #ff8a8a;
+  --error-bg: #5e1919;
+  --info: #5b9cfc;
+  --info-bg: #162b66;
+  --color-background: #0a0a0a;
+  --color-surface: #181818;
+  --color-surface-elevated: #1e1e1e;
+  --color-surface-muted: #1a1a1a;
+  --color-border: #333333;
+  --color-border-subtle: #262626;
+  --color-text: #d8d8d8;
+  --color-text-secondary: #adadad;
+  --color-text-muted: #8b8b8b;
+  --color-text-subtle: #929292;
+  --color-text-disabled: #585858;
+  --color-primary: #6ea8ff;
+  --color-primary-hover: #8ab6f5;
+  --color-primary-subtle: #162b66;
+  --color-on-primary: #131313;
+  --color-accent: #5eead4;
+  --color-accent-hover: #7dd3c0;
+  --color-accent-subtle: #123b35;
+  --color-on-accent: #071713;
+  --color-gold: #f0c86b;
+  --color-gold-hover: #f7d98f;
+  --color-gold-subtle: #3d3115;
+  --color-on-gold: #241a05;
+}
+
+/* 自动跟随系统偏好：用户未显式指定浅色时，系统深色即应用深色 Token */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --primary-50: #0f1f4d;
+  --primary-100: #162b66;
+  --primary-200: #1e3d8f;
+  --primary-300: #2754b8;
+  --primary-400: #356de3;
+  --primary-500: #4b85f6;
+  --primary-600: #6394fa;
+  --primary-700: #85adff;
+  --primary-800: #bacff7;
+  --primary-900: #dfe9fb;
+  --primary-950: #f2f5fd;
+  --gray-0: #0a0a0a;
+  --gray-50: #111111;
+  --gray-100: #1a1a1a;
+  --gray-200: #262626;
+  --gray-300: #404040;
+  --gray-400: #525252;
+  --gray-500: #737373;
+  --gray-600: #a3a3a3;
+  --gray-700: #d4d4d4;
+  --gray-800: #e5e5e5;
+  --gray-900: #f5f5f5;
+  --gray-950: #ffffff;
+  --accent-50: #123b35;
+  --accent-100: #155044;
+  --accent-200: #176657;
+  --accent-300: #178a74;
+  --accent-400: #20ad93;
+  --accent-500: #35c9ad;
+  --accent-600: #5eead4;
+  --accent-700: #7dd3c0;
+  --accent-800: #a8eadb;
+  --accent-900: #d1f7ec;
+  --accent-950: #ecfdf8;
+  --gold-50: #3d3115;
+  --gold-100: #5a4519;
+  --gold-200: #7a5c1c;
+  --gold-300: #a8781f;
+  --gold-400: #d19a2d;
+  --gold-500: #e7b64f;
+  --gold-600: #f0c86b;
+  --gold-700: #f7d98f;
+  --gold-800: #fae7b3;
+  --gold-900: #fdf3d4;
+  --gold-950: #fffbeb;
+  --success: #5eead4;
+  --success-bg: #123b35;
+  --warning: #f2c146;
+  --warning-bg: #5c3d12;
+  --fav-on: #f0c86b;
+  --error: #ff8a8a;
+  --error-bg: #5e1919;
+  --info: #5b9cfc;
+  --info-bg: #162b66;
+  --color-background: #0a0a0a;
+  --color-surface: #181818;
+  --color-surface-elevated: #1e1e1e;
+  --color-surface-muted: #1a1a1a;
+  --color-border: #333333;
+  --color-border-subtle: #262626;
+  --color-text: #d8d8d8;
+  --color-text-secondary: #adadad;
+  --color-text-muted: #8b8b8b;
+  --color-text-subtle: #929292;
+  --color-text-disabled: #585858;
+  --color-primary: #6ea8ff;
+  --color-primary-hover: #8ab6f5;
+  --color-primary-subtle: #162b66;
+  --color-on-primary: #131313;
+  --color-accent: #5eead4;
+  --color-accent-hover: #7dd3c0;
+  --color-accent-subtle: #123b35;
+  --color-on-accent: #071713;
+  --color-gold: #f0c86b;
+  --color-gold-hover: #f7d98f;
+  --color-gold-subtle: #3d3115;
+  --color-on-gold: #241a05;
+  }
+}
+/* @@TOKENS-END@@ */
+
+/* Motion system */
+@media (prefers-reduced-motion: no-preference) {
+  .motion-fade {
+    animation: xl-fade-in var(--motion-duration-slow) var(--motion-ease-emphasized) both;
+  }
+  .motion-rise {
+    animation: xl-rise-in var(--motion-duration-emphasis) var(--motion-ease-emphasized) backwards;
+  }
+  .motion-pop {
+    animation: xl-pop-in var(--motion-duration-slow) var(--motion-ease-spring) backwards;
+  }
+  [data-reveal] {
+    animation: xl-rise-in var(--motion-duration-emphasis) var(--motion-ease-emphasized) backwards;
+    animation-delay: calc(var(--reveal-index, 0) * var(--motion-stagger-step));
+  }
+}
+
+[data-motion="subtle"] {
+  --motion-duration-fast: 90ms;
+  --motion-duration-base: 130ms;
+  --motion-duration-slow: 180ms;
+  --motion-duration-emphasis: 240ms;
+  --motion-distance-sm: 2px;
+  --motion-distance-md: 4px;
+  --motion-distance-lg: 8px;
+  --motion-scale-hover: 1.006;
+}
+
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after {
+  animation-delay: 0ms !important;
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-delay: 0ms !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+@keyframes xl-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes xl-rise-in {
+  from { opacity: 0; transform: translateY(var(--motion-distance-lg)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes xl-pop-in {
+  from { opacity: 0; transform: scale(var(--motion-scale-press)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes xl-shimmer {
+  from { transform: translateX(-140%); }
+  to { transform: translateX(140%); }
+}
+
+/* 换图标过渡（Icon Swap）——配合 assets/morph-icons.js 的 .icon-swap。
+   刻意只用 opacity / transform：图标是 24×24 的小元素，位移与缩放要克制，
+   否则过渡比图标本身还抢眼。时长由 JS 依 motion token 写入 --swap-dur。 */
+@keyframes xl-swap-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: none; }
+}
+@keyframes xl-swap-in {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes xl-swap-out-scale {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(var(--motion-scale-press)); }
+}
+@keyframes xl-swap-in-scale {
+  from { opacity: 0; transform: scale(var(--motion-scale-press)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes xl-swap-scale-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: none; }
+}
+@keyframes xl-swap-scale-in {
+  from { opacity: 0; transform: scale(0); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Typography utilities */
+.xl-display,
+.xl-h1,
+.xl-h2,
+.xl-h3,
+.xl-h4,
+.xl-body,
+.xl-lead,
+.xl-caption,
+.xl-eyebrow {
+  font-family: var(--font-sans);
+}
+
+.xl-display {
+  font-size: var(--text-5xl);
+  line-height: 60px;
+  font-weight: var(--font-bold);
+}
+
+.xl-h1 {
+  font-size: var(--text-4xl);
+  line-height: 48px;
+  font-weight: var(--font-semibold);
+}
+
+.xl-h2 {
+  font-size: var(--text-3xl);
+  line-height: 42px;
+  font-weight: var(--font-semibold);
+}
+
+.xl-h3 {
+  font-size: var(--text-2xl);
+  line-height: 36px;
+  font-weight: var(--font-medium);
+}
+
+.xl-h4 {
+  font-size: var(--text-xl);
+  line-height: 32px;
+  font-weight: var(--font-medium);
+}
+
+.xl-body {
+  font-size: var(--text-base);
+  line-height: 26px;
+  font-weight: var(--font-normal);
+}
+
+.xl-lead {
+  font-size: var(--text-lg);
+  line-height: 30px;
+  font-weight: var(--font-normal);
+}
+
+.xl-caption {
+  font-size: var(--text-xs);
+  line-height: 18px;
+  font-weight: var(--font-normal);
+}
+
+.xl-eyebrow {
+  font-size: var(--text-xs);
+  line-height: 18px;
+  font-weight: var(--font-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.xl-mono {
+  font-family: var(--font-mono);
+}
+
+/* Accessibility — 尊重用户「减少动效」偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-delay: 0ms !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Accessibility — Windows 高对比 / forced-colors 模式 */
+@media (forced-colors: active) {
+  .btn, .input, .textarea, .select, .card, .tag, .alert,
+  .modal, .toast, .dropdown-menu, .sidenav, .topnav, .switch-track {
+    border: 1px solid CanvasText;
+  }
+  .btn-primary, .tag-primary, .alert.info, .page-link.active,
+  .switch input:checked + .switch-track {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+/* Accessibility — 打印场景：隐藏浮层与装饰性图标，保证纸面可读 */
+@media print {
+  .modal-overlay, .drawer-overlay, .toast, .tooltip, .dropdown-menu,
+  .top-icon, .btn-icon, .nav-icon, .icon {
+    display: none !important;
+  }
+  body { background: #fff !important; color: #000 !important; }
+  a { color: #000 !important; text-decoration: underline; }
+  .card, .alert, .table, .component-card { break-inside: avoid; }
+}
+
+/* Accessibility — RTL 基础镜像（组件级完整 RTL 需逐步适配） */
+[dir="rtl"] {
+  direction: rtl;
+  text-align: start;
+}
+[dir="rtl"] .row,
+[dir="rtl"] .nav,
+[dir="rtl"] .topbar,
+[dir="rtl"] .page-header,
+[dir="rtl"] .section-header,
+[dir="rtl"] .form-actions,
+[dir="rtl"] .topbar-right {
+  flex-direction: row-reverse;
+}
+[dir="rtl"] .sidebar {
+  border-right: none;
+  border-left: 1px solid var(--color-border);
+}
+
+/* Accessibility — 高对比偏好：加强边框与文本对比 */
+@media (prefers-contrast: more) {
+  :root {
+    --color-border: #737373;
+    --color-border-subtle: #a3a3a3;
+    --color-text-muted: #525252;
+    --color-text-secondary: #404040;
+  }
+  .btn, .input, .select, .textarea, .card, .tag, .alert,
+  .table, .dropdown-menu, .modal, .drawer, .switch-track, .avatar {
+    border-width: 1px;
+    border-color: currentColor;
+  }
+}
+
+/* Base typography elements — 选区高亮与行内代码跟随主题（手写区，build:tokens 仅重写 token 区，此处安全保留） */
+::selection { background: var(--color-primary); color: var(--color-on-primary); }
+code { font-family: var(--font-mono); color: var(--color-text); }
+
+/* ===== 深色模式「无边框」外观 ===========================================
+   容器类去掉 1px 描边，改由底色层级（background / surface-elevated）+ 阴影表达结构。
+   · 保留边框：表单控件（.input / .textarea / .check / .select-trigger）与交互控件
+     （.btn / .page-link）—— WCAG 2.1 SC 1.4.11 要求控件边界达 3:1，无描边时它们
+     与相邻底色同色即等于消失。
+   · 实现细节：用 border-color: transparent 而非 border:none，保留 1px 盒宽，
+     明暗切换零布局抖动；容器内部分隔线同样只透明化描边色。
+   · 高对比豁免：prefers-contrast: more 时本块整体不生效，交回上方高对比块的
+     border-color: currentColor，不夺走用户主动请求的强边界。
+   · 交互补偿：.card-interactive 的悬停/聚焦描边会被一并透明化，故在此显式恢复
+     主色描边，保证悬停反馈与键盘焦点始终可见。 */
+@media (prefers-contrast: no-preference) {
+  :is(:root[data-theme="dark"], .dark) :is(.card, .accordion, .tabs, .modal, .drawer, .dropdown-menu, .toast, .topnav, .progress, .badge.neutral, .tag-default),
+  :is(:root[data-theme="dark"], .dark) :is(.accordion-item, .tablist, .modal-header, .modal-footer, .drawer-header, .drawer-footer, .table th, .table td) {
+    border-color: transparent;
+  }
+  :is(:root[data-theme="dark"], .dark) :is(.card-interactive:hover, .card-interactive:focus-visible) {
+    border-color: var(--color-primary);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) :is(.card, .accordion, .tabs, .modal, .drawer, .dropdown-menu, .toast, .topnav, .progress, .badge.neutral, .tag-default),
+    :root:not([data-theme="light"]) :is(.accordion-item, .tablist, .modal-header, .modal-footer, .drawer-header, .drawer-footer, .table th, .table td) {
+      border-color: transparent;
+    }
+    :root:not([data-theme="light"]) :is(.card-interactive:hover, .card-interactive:focus-visible) {
+      border-color: var(--color-primary);
+    }
+  }
+}

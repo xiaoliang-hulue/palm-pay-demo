@@ -1,0 +1,572 @@
+openapi: 3.0.3
+info:
+  title: 掌静脉支付演示系统 · 业务后端 API
+  version: 1.2.0
+  description: |
+    掌静脉“刷掌支付”演示系统的业务接口契约（教学演示，模拟余额，不接入真实清算）。
+    约定：
+      - 金额统一以“分”(*_cents) 为整数传输，避免浮点误差；
+      - template_key 与 SDK user_name 一致，是生物特征与业务账户的唯一关联键；
+      - txn_id 为幂等键，重复提交同一 txn_id 不会重复扣款；
+      - 所有接口返回统一结构 ApiResponse。
+servers:
+  - url: http://127.0.0.1:5080
+    description: 本地开发（全员统一端口，勿改；D-004）
+
+tags:
+  - name: Account
+    description: 账户与余额
+  - name: Enroll
+    description: 掌静脉注册绑定
+  - name: Payment
+    description: 刷掌支付与扣款
+  - name: Merchant
+    description: 商户管理
+  - name: Report
+    description: 交易流水与统计
+
+paths:
+  # v1.2 新增（D-012）：健康检查，被环境自检脚本、现场排障、限额判定依赖
+  /api/health:
+    get:
+      tags: [System]
+      summary: 健康检查（免鉴权）
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: 服务正常
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          status:      { type: string, example: ok }
+                          limit_cents: { type: integer, example: 10000 }
+
+  # v1.3 新增：采集帧上传与轮询（大屏实时画面），只存内存不落库
+  /api/frame:
+    post:
+      tags: [System]
+      summary: 上传采集帧（收银端调用，免鉴权）
+      operationId: uploadFrame
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [image_base64]
+              properties:
+                image_base64: { type: string, description: JPEG 的 base64，建议宽 480、质量 60 }
+                captured_at:  { type: string, description: 采集时间，缺省由服务端补 }
+      responses:
+        '200':
+          description: 已接收
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+    get:
+      tags: [System]
+      summary: 获取最新采集帧（大屏轮询，免鉴权）
+      operationId: getFrame
+      security: []
+      responses:
+        '200':
+          description: 最新帧；无帧时 image_base64 为 null
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          image_base64: { type: string, nullable: true }
+                          captured_at:  { type: string, nullable: true }
+                          age_ms:       { type: integer, description: 距采集时刻的毫秒数 }
+
+  /api/auth/login:
+    post:
+      tags: [Account]
+      security: []   # D-014：登录接口自身不能要求 token
+      summary: 管理员登录（演示用，返回简单 Token）
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, example: admin }
+                password: { type: string, example: "123456" }
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          token: { type: string, example: "eyJhbGci..." }
+                          role:  { type: string, example: "ADMIN" }
+
+  # v1.2 新增（D-007 配套）：当前限额与端口，后台展示用；B 实现为受保护接口
+  /api/config:
+    get:
+      tags: [System]
+      summary: 查询运行配置（限额、端口）
+      operationId: getConfig
+      responses:
+        '200':
+          description: 配置信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          limit_cents: { type: integer, example: 10000 }
+                          port:        { type: integer, example: 5080 }
+
+  /api/accounts:
+    # v1.2 新增（D-015）：后台用户管理需要列表
+    get:
+      tags: [Account]
+      summary: 账户列表（后台）
+      operationId: listAccounts
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 50 }
+        - name: keyword
+          in: query
+          description: 按 uid / name / template_key 模糊匹配
+          schema: { type: string }
+      responses:
+        '200':
+          description: 分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          total: { type: integer }
+                          page:  { type: integer }
+                          size:  { type: integer }
+                          items:
+                            type: array
+                            items: { $ref: '#/components/schemas/Account' }
+    post:
+      tags: [Account]
+      summary: 创建账户（开户）
+      operationId: createAccount
+      security: []   # D-016：屏上注册由收银端直接调用，免鉴权（与 GET 一致）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uid, name]
+              properties:
+                uid:              { type: string, example: u1004 }
+                name:             { type: string, example: 小赵 }
+                template_key:
+                  type: string
+                  nullable: true
+                  description: 可空；开户时若尚未采集掌静脉则留空，由 POST /api/enroll 首次回填（D-003/D-013）
+                  example: u1004
+                init_balance_cents:
+                  type: integer
+                  minimum: 0
+                  example: 5000
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Account' }
+        '409':
+          description: uid 或 template_key 已存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+
+  # v1.1 新增（D-002）：设备层 1vN 命中后只有 template_key，必须能反查账户
+  /api/accounts/by-template/{template_key}:
+    get:
+      tags: [Account]
+      summary: 按掌静脉模板键反查账户（收银端专用，免鉴权）
+      operationId: getAccountByTemplate
+      security: []   # D-014：收银端无登录态
+      parameters:
+        - name: template_key
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 账户信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Account' }
+        '404':
+          description: 该模板未绑定账户（code=1001）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+
+  /api/accounts/{uid}:
+    get:
+      tags: [Account]
+      summary: 查询账户与余额
+      security: []   # 与 B 实现一致：收银端/排障可直接读
+      operationId: getAccount
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 账户信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Account' }
+        '404':
+          description: 账户不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+
+  /api/accounts/{uid}/disable:
+    post:
+      tags: [Account]
+      summary: 停用账户
+      operationId: disableAccount
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 已停用
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+
+  /api/enroll:
+    post:
+      tags: [Enroll]
+      summary: 绑定掌静脉模板（设备端注册完成后回传）
+      operationId: enroll
+      security: []   # D-014：设备侧直接调用
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template_key, feature_md5]
+              properties:
+                template_key: { type: string, example: u1004 }
+                feature_md5:  { type: string, example: "9f2c...e1" }
+                terminal_id:  { type: string, example: POS-01 }
+      responses:
+        '200':
+          description: 绑定成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+        '404':
+          description: template_key 对应的账户不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+
+  /api/pay:
+    post:
+      tags: [Payment]
+      summary: 刷掌支付（识别成功后扣款）
+      operationId: pay
+      security: []   # D-014：设备侧直接调用，不校验 token
+      description: |
+        设备端 1vN 识别命中 template_key 后调用本接口。
+        服务端执行：账户校验 → 余额/限额校验 → 事务扣款 → 写流水。
+        以 txn_id 幂等：同一 txn_id 重复请求只生效一次。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template_key, merchant_id, amount_cents, txn_id]
+              properties:
+                template_key: { type: string, example: u1001 }
+                merchant_id:  { type: string, example: m001 }
+                amount_cents: { type: integer, minimum: 1, example: 1200 }
+                txn_id:       { type: string, example: T20261126003 }
+                feature_md5:  { type: string, example: "9f2c...e1" }
+                terminal_id:  { type: string, example: POS-01 }
+      responses:
+        '200':
+          description: 支付成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/PayResult' }
+        '400':
+          description: 参数错误（2001）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+        '409':
+          description: 重复交易（1005，幂等命中）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+        '422':
+          description: 余额不足(1002)/超限(1003)/账户停用(1004)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }
+
+  /api/merchants:
+    # v1.2 新增（D-015）：后台商户管理需要列表，否则 USE_MOCK=false 时该页空白
+    get:
+      tags: [Merchant]
+      summary: 商户列表（后台）
+      operationId: listMerchants
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        '200':
+          description: 分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          total: { type: integer }
+                          page:  { type: integer }
+                          size:  { type: integer }
+                          items:
+                            type: array
+                            items: { $ref: '#/components/schemas/Merchant' }
+    post:
+      tags: [Merchant]
+      summary: 创建商户
+      operationId: createMerchant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [merchant_id, name]
+              properties:
+                merchant_id:  { type: string, example: m004 }
+                name:         { type: string, example: 三食堂 }
+                partition_id: { type: integer, example: 3 }
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Merchant' }
+
+  /api/txn:
+    get:
+      tags: [Report]
+      summary: 交易流水查询（分页/筛选）
+      operationId: listTxn
+      parameters:
+        - { name: uid,         in: query, schema: { type: string } }
+        - { name: merchant_id, in: query, schema: { type: string } }
+        - { name: from,        in: query, schema: { type: string, format: date-time } }
+        - { name: to,          in: query, schema: { type: string, format: date-time } }
+        - { name: page,        in: query, schema: { type: integer, default: 1, minimum: 1 } }
+        - { name: size,        in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: 流水分页结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          total: { type: integer, example: 2 }
+                          page:  { type: integer, example: 1 }
+                          size:  { type: integer, example: 20 }
+                          items:
+                            type: array
+                            items: { $ref: '#/components/schemas/Txn' }
+
+  /api/stats:
+    get:
+      tags: [Report]
+      summary: 统计报表（交易额/笔数/成功率）
+      operationId: getStats
+      parameters:
+        - { name: from,        in: query, schema: { type: string, format: date-time } }
+        - { name: to,          in: query, schema: { type: string, format: date-time } }
+        - { name: merchant_id, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: 统计结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          total_amount_cents: { type: integer, example: 3700 }
+                          total_count:        { type: integer, example: 2 }
+                          success_count:      { type: integer, example: 2 }
+                          failed_count:       { type: integer, example: 0 }
+                          success_rate:       { type: number,  example: 1.0 }
+                          daily:
+                            type: array
+                            items: { $ref: '#/components/schemas/DailyStat' }
+
+components:
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        code: { type: integer, example: 0, description: '0 成功；非 0 见错误码表' }
+        msg:  { type: string,  example: success }
+        data: { nullable: true }
+
+    Account:
+      type: object
+      properties:
+        uid:           { type: string, example: u1001 }
+        name:          { type: string, example: 小李 }
+        template_key:  { type: string, example: u1001 }
+        balance_cents: { type: integer, example: 3800 }
+        status:        { type: string, enum: [ACTIVE, DISABLED], example: ACTIVE }
+        created_at:    { type: string, format: date-time }
+
+    Merchant:
+      type: object
+      properties:
+        merchant_id:   { type: string, example: m001 }
+        name:          { type: string, example: 一食堂 }
+        balance_cents: { type: integer, example: 1200 }
+        partition_id:  { type: integer, example: 0 }
+        status:        { type: string, enum: [ACTIVE, DISABLED], example: ACTIVE }
+
+    Txn:
+      type: object
+      properties:
+        txn_id:       { type: string, example: T20261126003 }
+        uid:          { type: string, example: u1001 }
+        merchant_id:  { type: string, example: m001 }
+        amount_cents: { type: integer, example: 1200 }
+        status:       { type: string, enum: [SUCCESS, FAILED, REVERSED], example: SUCCESS }
+        feature_md5:  { type: string, nullable: true }
+        terminal_id:  { type: string, nullable: true }
+        created_at:   { type: string, format: date-time }
+
+    PayResult:
+      type: object
+      properties:
+        txn_id:              { type: string, example: T20261126003 }
+        uid:                 { type: string, example: u1001 }
+        name:                { type: string, example: 小李 }
+        amount_cents:        { type: integer, example: 1200 }
+        balance_after_cents: { type: integer, example: 3800 }
+        status:              { type: string, enum: [SUCCESS], example: SUCCESS }
+
+    DailyStat:
+      type: object
+      properties:
+        stat_date:            { type: string, example: '2026-11-26' }
+        txn_count:            { type: integer, example: 2 }
+        success_count:        { type: integer, example: 2 }
+        failed_count:         { type: integer, example: 0 }
+        success_amount_cents: { type: integer, example: 3700 }
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - BearerAuth: []
+  # D-014：全局默认鉴权仅适用于后台类接口（accounts/txn/stats/merchants）。
+  # 设备侧接口 /api/pay、/api/enroll、/api/accounts/by-template/*、/api/health 已各自标 security: []
