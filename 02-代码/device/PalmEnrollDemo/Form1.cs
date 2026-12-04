@@ -501,6 +501,18 @@ namespace PalmEnrollDemo
 
         // ================= 屏上注册：自动建户 + 绑定 =================
 
+        /// <summary>特征串的 MD5，仅用于后端审计字段 feature_md5。</summary>
+        private static string Md5Hex(string s)
+        {
+            using (var md5 = System.Security.Cryptography.MD5.Create())
+            {
+                byte[] hash = md5.ComputeHash(Encoding.UTF8.GetBytes(s ?? ""));
+                var sb = new StringBuilder();
+                foreach (byte b in hash) sb.Append(b.ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
         /// <summary>消费者在大屏输入姓名并完成采集后，自动创建账户再绑定模板。</summary>
         private async void AutoCreateAndBind(string name, string feature, string uid)
         {
@@ -531,6 +543,27 @@ namespace PalmEnrollDemo
                         return;
                     }
                 }
+
+                // D-018 客户端闭环：建户后必须回调 /api/enroll 回填 template_key。
+                // 否则后端按 template_key 反查账户会 404，新用户注册完无法支付。
+                string enrollPayload = "{\"template_key\":\"" + Esc(uid) +
+                                       "\",\"feature_md5\":\"" + Md5Hex(feature) +
+                                       "\",\"uid\":\"" + Esc(uid) +
+                                       "\",\"terminal_id\":\"POS-01\"}";
+                using (var enrollContent = new StringContent(enrollPayload, Encoding.UTF8, "application/json"))
+                using (var enrollResp = await Http.PostAsync(ApiBase + "/api/enroll", enrollContent))
+                {
+                    string enrollBody = await enrollResp.Content.ReadAsStringAsync();
+                    if ((int)Num(enrollBody, "code") != 0)
+                    {
+                        string msg = Str(enrollBody, "msg");
+                        Post("{\"type\":\"enrollResult\",\"ok\":false,\"msg\":\"" + Esc(msg) + "\"}");
+                        Result(false, name, msg);
+                        Log("err", "模板回填失败：" + msg);
+                        return;
+                    }
+                }
+                Log("info", "后端模板回填成功：" + uid);
 
                 push_template(uid, feature);
                 int ret = assign_user_to_partition(PartitionId, uid);

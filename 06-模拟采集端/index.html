@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>刷掌支付 · 软件层模拟采集端</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --text:#1f2329; --muted:#6b7280;
+    --primary:#2563eb; --ok:#16a34a; --err:#dc2626; --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px}
+  h1{font-size:22px;margin:0 0 4px} h2{font-size:15px;margin:0 0 12px}
+  .sub{color:var(--muted);margin:0 0 20px}
+  .grid{display:grid;grid-template-columns:minmax(320px,1fr) minmax(320px,1fr);gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+  canvas{width:100%;aspect-ratio:4/3;background:#0b1020;border-radius:8px;display:block}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  label{font-size:12px;color:var(--muted)}
+  input,select{padding:7px 10px;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff;color:var(--text)}
+  input[type=text]{min-width:130px}
+  button{border:1px solid var(--line);background:#fff;color:var(--text);padding:7px 13px;border-radius:7px;cursor:pointer;font:inherit}
+  button:hover{border-color:var(--primary);color:var(--primary)}
+  button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  button.primary:hover{filter:brightness(.95);color:#fff}
+  button.danger{color:var(--err)}
+  .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;background:#eef2ff;color:var(--primary)}
+  .pill.off{background:#f3f4f6;color:var(--muted)}
+  pre{background:#0f172a;color:#d7e0f0;border-radius:8px;padding:12px;height:330px;overflow:auto;font:12px/1.55 Consolas,monospace;margin:0}
+  .hint{font-size:12px;color:var(--muted);margin-top:10px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>软件层模拟采集端</h1>
+  <p class="sub">无 U02 硬件时替代 OCX：Canvas 生成掌静脉风格画面 → 每 1.5 秒 POST <code>/api/frame</code> → 管理后台「实时大屏」轮询显示。同时提供模拟注册/识别/支付，验证全链路。</p>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>采集画面 <span class="pill off" id="streamPill">未推流</span></h2>
+        <canvas id="cam" width="480" height="360"></canvas>
+        <div class="row">
+          <button class="primary" id="btnStream">开始推流</button>
+          <button id="btnManual">推一帧</button>
+          <label>API 地址</label><input type="text" id="apiBase" value="http://127.0.0.1:5080" size="26">
+          <label>间隔(ms)</label><input type="text" id="interval" value="1500" size="6">
+        </div>
+        <p class="hint">推流只上传内存帧，不落库。管理后台需先启动后端并打开 <code>#/screen</code>。</p>
+      </div>
+
+      <div class="card">
+        <h2>模拟业务操作</h2>
+        <div class="row">
+          <label>姓名</label><input type="text" id="name" value="模拟用户">
+          <button id="btnEnroll">注册新用户</button>
+        </div>
+        <div class="row">
+          <label>模板键</label><input type="text" id="tplKey" placeholder="注册后自动填入">
+          <button id="btnIdentify">识别查账户</button>
+        </div>
+        <div class="row">
+          <label>金额(元)</label><input type="text" id="amount" value="12.00" size="8">
+          <button class="primary" id="btnPay">发起支付</button>
+          <button id="btnReplay">重放同笔(测幂等)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>运行日志</h2>
+      <pre id="log"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var canvas = $('cam'), ctx = canvas.getContext('2d');
+  var timer = null, lastTxnId = null, frameCount = 0;
+
+  function now(){
+    var d=new Date(), p=function(n){return n<10?'0'+n:''+n;};
+    return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+  }
+  function log(text, level){
+    var el=$('log');
+    el.textContent += '['+now()+'] '+(level?'['+level+'] ':'')+text+'\n';
+    el.scrollTop = el.scrollHeight;
+  }
+  function base(){ return $('apiBase').value.replace(/\/+$/,''); }
+
+  // 画一张掌静脉风格图：手掌轮廓 + 静脉纹路 + 时间戳，每帧略有变化
+  function draw(){
+    var w=canvas.width, h=canvas.height, t=Date.now()/1000;
+    ctx.fillStyle='#0b1020'; ctx.fillRect(0,0,w,h);
+    var g=ctx.createRadialGradient(w/2,h/2,20,w/2,h/2,h*0.75);
+    g.addColorStop(0,'rgba(56,189,248,.16)'); g.addColorStop(1,'rgba(11,16,32,0)');
+    ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+
+    ctx.save(); ctx.translate(w/2,h/2+12);
+    ctx.strokeStyle='rgba(125,211,252,.65)'; ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(-72,90); ctx.bezierCurveTo(-96,10,-82,-64,-42,-92);
+    ctx.bezierCurveTo(-8,-112,44,-96,68,-58);
+    ctx.bezierCurveTo(94,-18,80,54,60,90);
+    ctx.quadraticCurveTo(0,116,-72,90); ctx.stroke();
+    // 手指
+    for(var i=0;i<4;i++){
+      var x=-52+i*34;
+      ctx.beginPath(); ctx.moveTo(x,-84);
+      ctx.quadraticCurveTo(x-4,-118-t%3,x+9,-126);
+      ctx.quadraticCurveTo(x+20,-118,x+15,-78); ctx.stroke();
+    }
+    // 静脉纹路（随时间轻微摆动）
+    ctx.strokeStyle='rgba(96,165,250,.75)'; ctx.lineWidth=3;
+    for(var j=0;j<6;j++){
+      var y=-52+j*24, sway=Math.sin(t+j)*8;
+      ctx.beginPath(); ctx.moveTo(-46,y);
+      ctx.bezierCurveTo(-12,y-18+sway,18,y+18-sway,50,y-6); ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle='rgba(148,163,184,.9)'; ctx.font='14px Consolas,monospace';
+    ctx.fillText('SIM-CAPTURE  ' + new Date().toLocaleTimeString('zh-CN'), 14, 24);
+    ctx.fillText('frame #' + (++frameCount), 14, h-14);
+    ctx.fillStyle='rgba(34,197,94,.95)'; ctx.beginPath();
+    ctx.arc(w-22,22,6,0,Math.PI*2); ctx.fill();
+  }
+
+  function rawBase64(){
+    var url = canvas.toDataURL('image/jpeg', 0.6);
+    return url.slice(url.indexOf(',')+1);   // 后台会自己拼 data:image/jpeg;base64,
+  }
+
+  async function api(method, path, body){
+    var init={method:method, headers:{'Content-Type':'application/json'}};
+    if(body!==undefined) init.body=JSON.stringify(body);
+    try{
+      var r=await fetch(base()+path, init);
+      var j=await r.json();
+      return {status:r.status, body:j};
+    }catch(e){ return {status:0, body:{code:5000,msg:'网络异常：'+e.message}}; }
+  }
+
+  async function pushFrame(){
+    draw();
+    var r=await api('POST','/api/frame',{
+      image_base64: rawBase64(),
+      captured_at: new Date().toISOString()
+    });
+    if(r.body.code!==0) log('帧上传失败：'+r.body.msg,'err');
+  }
+
+  $('btnStream').addEventListener('click',function(){
+    if(timer){
+      clearInterval(timer); timer=null;
+      $('btnStream').textContent='开始推流';
+      $('streamPill').textContent='未推流'; $('streamPill').className='pill off';
+      log('已停止推流');
+    }else{
+      var ms=Math.max(300, parseInt($('interval').value,10)||1500);
+      pushFrame();
+      timer=setInterval(pushFrame, ms);
+      $('btnStream').textContent='停止推流';
+      $('streamPill').textContent='推流中 '+ms+'ms'; $('streamPill').className='pill';
+      log('开始推流，间隔 '+ms+'ms');
+    }
+  });
+  $('btnManual').addEventListener('click',function(){ pushFrame().then(function(){log('手动推送一帧');}); });
+
+  $('btnEnroll').addEventListener('click',async function(){
+    var name=($('name').value||'').trim();
+    if(!name){ log('请先填姓名','err'); return; }
+    var d=new Date(), p=function(n){return n<10?'0'+n:''+n;};
+    var uid='U'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds());
+    var r=await api('POST','/api/accounts',{uid:uid,name:name,init_balance_cents:5000});
+    if(r.body.code!==0){ log('建户失败：'+r.body.msg,'err'); return; }
+    log('建户成功：'+uid);
+    var r2=await api('POST','/api/enroll',{
+      template_key:uid, feature_md5:'sim-'+Date.now(), uid:uid, terminal_id:'SIM-01'
+    });
+    if(r2.body.code!==0){ log('模板回填失败：'+r2.body.msg,'err'); return; }
+    $('tplKey').value=uid;
+    log('模板回填成功，可按此键识别/支付','ok');
+  });
+
+  $('btnIdentify').addEventListener('click',async function(){
+    var key=($('tplKey').value||'').trim();
+    if(!key){ log('请先填模板键','err'); return; }
+    var r=await api('GET','/api/accounts/by-template/'+encodeURIComponent(key));
+    if(r.body.code!==0){ log('识别失败：'+r.body.msg,'err'); return; }
+    var a=r.body.data;
+    log('识别成功：'+a.name+'，余额 '+a.balance_cents+' 分','ok');
+  });
+
+  $('btnPay').addEventListener('click',async function(){
+    var key=($('tplKey').value||'').trim();
+    var cents=Math.round(parseFloat($('amount').value||'0')*100);
+    if(!key||!(cents>0)){ log('模板键或金额不合法','err'); return; }
+    lastTxnId='T'+Date.now();
+    await doPay(key,cents,lastTxnId);
+  });
+  $('btnReplay').addEventListener('click',async function(){
+    var key=($('tplKey').value||'').trim();
+    var cents=Math.round(parseFloat($('amount').value||'0')*100);
+    if(!lastTxnId){ log('还没有可重放的流水号','err'); return; }
+    log('重放同一 txn_id（期望 1005 幂等拦截）');
+    await doPay(key,cents,lastTxnId);
+  });
+  async function doPay(key,cents,txnId){
+    var r=await api('POST','/api/pay',{
+      template_key:key, merchant_id:'m001', amount_cents:cents,
+      txn_id:txnId, terminal_id:'SIM-01'
+    });
+    if(r.body.code===0) log('支付成功：'+cents+' 分，余额 '+r.body.data.balance_after_cents+' 分','ok');
+    else log('支付被拒（'+r.body.code+'）：'+r.body.msg,'err');
+  }
+
+  draw();
+  log('模拟采集端就绪；先启动后端 5080，再打开管理后台 #/screen');
+})();
+</script>
+</body>
+</html>

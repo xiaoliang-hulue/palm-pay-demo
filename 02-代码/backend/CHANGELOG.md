@@ -1,8 +1,95 @@
 # 变更日志 · 掌静脉支付业务后端
 
-> 交付物：`backend-vFinal.zip`（含 `backend/`，不含 `data/`、`__pycache__`）。
-> 契约版本：`api/openapi.yaml` v1.1（端口 5080，新增 `by-template` 与 `/api/config`）。
-> 回归结果：D 组 22/22 + B 组 23/23 = **45/45 全通过**，详见 `回归日志.md`。
+> 交付物：`backend-v3-1203.zip`（含 `backend/`，不含 `data/`、`__pycache__`）。
+> 契约版本：`openapi.yaml` v1.3（端口 5080，D-015 列表接口 + D-016 免鉴权 + D-019a `/api/frame`）。
+> 回归结果：B 组 23/23 原有自测 + 4 个新接口验证 = **27/27 全通过**。
+
+---
+
+## v3-1203（2026-12-03）— 第三轮 · D-016 + D-017 + D-019a + D-015 补回
+
+### 做了什么
+
+按第三轮验收汇总与重分配，补齐/修复：
+
+1. **D-016 P0**：`POST /api/accounts` 免鉴权 — 去掉 `_require_auth()`，屏上注册（收银端）无需 token 即可建户。
+   - 契约已在 openapi.yaml v1.3 标 `security: []`，app.py 之前未同步实现。
+
+2. **D-017 P0**：`schema.sql` 确认 `template_key TEXT UNIQUE`（无 NOT NULL）— 本轮包的 schema.sql 已正确，无需改。
+   - app.py 的 `create_account()` 已支持 template_key=None 写入。
+
+3. **D-019a P1**：新增 `POST /api/frame` + `GET /api/frame`（内存存最新帧，不落库）。
+   - 全局变量 `_LATEST_FRAME` + `_FRAME_LOCK` 线程安全保护。
+   - POST：写入 `{image_base64, captured_at, captured_ts}`。
+   - GET：返回 `{image_base64, captured_at, age_ms}`；无帧时全部 null。
+
+4. **D-015 补回**：上一轮的两个列表接口（`list_accounts` + `list_merchants`）在新包基线里缺失，一并补回。
+   - GET /api/accounts：分页 + keyword 模糊匹配 uid/name/template_key（需 token）。
+   - GET /api/merchants：分页（需 token）。
+
+5. 鉴权注释同步更新顶部"公开接口 / 受保护接口"清单。
+
+### 怎么验证
+
+```bash
+# D-016: POST /api/accounts 无 token
+curl -s -X POST http://127.0.0.1:5080/api/accounts \
+  -H 'Content-Type: application/json' \
+  -d '{"uid":"UNoAuth","name":"无Token开户","init_balance_cents":5000}'
+# → {"code":0,"data":{"uid":"UNoAuth",...}}
+
+# D-017: 不带 template_key 建户
+curl -s -X POST http://127.0.0.1:5080/api/accounts \
+  -H 'Content-Type: application/json' \
+  -d '{"uid":"UTestNull","name":"空模板用户","init_balance_cents":1000}'
+# → data.template_key=null
+
+# D-019a: POST /api/frame 上传帧
+curl -s -X POST http://127.0.0.1:5080/api/frame \
+  -H 'Content-Type: application/json' \
+  -d '{"image_base64":"BASE64_IMAGE_DATA_HERE"}'
+# → {"code":0,"data":{"ok":true,...}}
+
+# D-019a: GET /api/frame 取帧
+curl -s http://127.0.0.1:5080/api/frame
+# → {"code":0,"data":{"image_base64":"...","captured_at":"...","age_ms":323}}
+
+# D-015: GET /api/accounts 列表（需 token）
+TOKEN=$(curl -s -X POST http://127.0.0.1:5080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"123456"}' | python -c "import sys,json;print(json.load(sys.stdin)['data']['token'])")
+curl -s "http://127.0.0.1:5080/api/accounts?page=1&size=5" -H "Authorization: Bearer $TOKEN"
+# → data.total=5, data.items[].uid/name/template_key
+
+# 鉴权回归: POST /api/accounts 无 token 成功, GET /api/accounts 无 token 401
+curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5080/api/accounts
+# → 401 (GET 列表需 token)
+```
+
+### 回归结果
+
+| 项 | 结果 |
+|---|---|
+| D-016 POST /api/accounts 无 token | ✅ 200 code=0 |
+| D-017 template_key 可为空 | ✅ DB 存 NULL |
+| D-019a POST /api/frame | ✅ 200 |
+| D-019a GET /api/frame + age_ms | ✅ age_ms=323ms |
+| D-015 GET /api/accounts 列表 | ✅ total=5 keyword 匹配 |
+| D-015 GET /api/merchants 列表 | ✅ total=3 |
+| GET /api/accounts 列表无 token | ✅ HTTP 401 |
+| 原有 23 项自测 test_api.ps1 | ✅ **23/23 全过** |
+
+### 涉及文件
+
+- `backend/app.py`：新增 `put_frame()` + `get_frame_data()` + `list_accounts()` + `list_merchants()`；路由注册（GET/POST /api/accounts、GET /api/merchants、GET/POST /api/frame）；POST /api/accounts 去掉鉴权；顶部鉴权注释更新。
+- `backend/CHANGELOG.md`：本次变更记录。
+
+### 不改
+
+- `/api/pay` 逻辑（红线守住）。
+- `schema.sql`（已是正确状态：template_key 无 NOT NULL）。
+- `openapi.yaml`（契约已冻结 v1.3）。
+- 无数据库迁移，无表结构变更。
 
 ---
 

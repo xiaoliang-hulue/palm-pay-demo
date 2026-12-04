@@ -31,8 +31,10 @@
 
     async function request(method, path, body, params) {
         var headers = { 'Content-Type': 'application/json; charset=utf-8' };
+        // 后端只认 Authorization: Bearer（见 backend/app.py 的 _auth_token）。
+        // 旧版误用 X-Admin-Token，导致 USE_MOCK=false 时所有受保护接口 401。
         if (global.XL && global.XL.auth && global.XL.auth.token()) {
-            headers['X-Admin-Token'] = global.XL.auth.token();
+            headers['Authorization'] = 'Bearer ' + global.XL.auth.token();
         }
         var init = { method: method, headers: headers, mode: 'cors' };
         if (body !== undefined && body !== null && method !== 'GET') {

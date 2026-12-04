@@ -7,7 +7,6 @@
  * - 模板 HTML 在脚本加载时一次性读入闭包，之后布局重写 body 不再影响模板
  */
 (function () {
-    var C = window.PALMPAY_CONFIG;
     var XL = window.XL;
     var $ = XL.utils.$, $$ = XL.utils.$$;
     var API = XL.adminApi;
@@ -68,19 +67,38 @@
 
         if (window.lucide) window.lucide.createIcons();
 
-        // 后端状态：Mock 模式直接标注演示；真实模式探活
-        var statusEl = $('#backendStatus');
-        if (API.USE_MOCK) {
-            statusEl.textContent = '演示数据（Mock）';
-        } else {
-            fetch(C.API_BASE + '/api/health')
-                .then(function (r) { return r.json(); })
-                .then(function () { statusEl.textContent = '后端已连接'; })
-                .catch(function () { statusEl.textContent = '后端未连接（仅展示 Mock）'; });
-        }
+        // 数据源状态：真实 / 演示 / 后端离线自动回落
+        renderBackendStatus();
 
         $('#outlet').innerHTML = pageTpl;
     }
+
+    // ---------- 数据源状态条 ----------
+    function renderBackendStatus() {
+        var el = $('#backendStatus');
+        if (!el) return;
+        var m = API.mode();
+        var dot = document.querySelector('.status-pill .status-dot');
+        if (m === 'mock') {
+            el.textContent = '演示数据（Mock）';
+            if (dot) dot.className = 'status-dot status-dot--warn';
+        } else if (m === 'fallback') {
+            el.textContent = '后端未连接 · 已切演示数据';
+            if (dot) dot.className = 'status-dot status-dot--warn';
+        } else {
+            el.textContent = '后端已连接';
+            if (dot) dot.className = 'status-dot status-dot--ok';
+        }
+    }
+
+    var lastMode = null;
+    API.onChange(function (s) {
+        renderBackendStatus();
+        if (s.fallback && lastMode !== 'fallback') {
+            toast('warning', '后端未连接', '已自动切换到本地演示数据，功能可继续演示');
+        }
+        lastMode = s.mode;
+    });
 
     // ---------- 登录页（公开）----------
     function loginMounted() {
@@ -99,58 +117,84 @@
             await XL.auth.login(u, p);
             location.hash = '#/dashboard';
         } catch (err) {
+            // 后端没起：降级为本地演示登录，数据层会自动回落 Mock
+            if (err && (err.http === 0 || err.code === 5000)) {
+                window.PALMPAY_LOCAL_AUTH = true;
+                try {
+                    await XL.auth.login(u, p);
+                    toast('warning', '后端未启动', '已使用本地演示登录，页面展示演示数据');
+                    location.hash = '#/dashboard';
+                    return;
+                } catch (_) { /* 账号密码也不对，走下面的提示 */ }
+                finally { window.PALMPAY_LOCAL_AUTH = false; }
+            }
             toast('error', '登录失败', err.msg || err.message);
         }
     }
 
-    // ---------- 概览仪表盘 ----------
+    // ---------- 概览仪表盘（今日口径） ----------
     async function dashboardMounted() {
-        renderLayout(T['tpl-dashboard'], '概览', '系统运行数据总览');
+        renderLayout(T['tpl-dashboard'], '概览 · 今日', XL.utils.today());
+
+        var today = XL.utils.today();
+        var range = { from: today + ' 00:00:00', to: today + ' 23:59:59' };
 
         try {
-            var stats = await API.stats.get({});
+            var stats = await API.stats.get(range);
             $('#statAmount').textContent = XL.utils.fmtMoney(stats.total_amount_cents || 0);
             $('#statCount').textContent = stats.total_count || 0;
             $('#statRate').textContent = Math.round((stats.success_rate || 0) * 100);
             $('#statAmountSub').textContent = '成功 ' + (stats.success_count || 0) + ' / 失败 ' + (stats.failed_count || 0);
-            try {
-                var ua = await API.account.list();
-                $('#statAccounts').textContent = ua.filter(function (a) { return a.status === 'ACTIVE'; }).length;
-            } catch (_) { $('#statAccounts').textContent = '—'; }
         } catch (_) {
             $('#statAmount').textContent = '0.00';
             $('#statCount').textContent = '0';
             $('#statRate').textContent = '0';
+            $('#statAmountSub').textContent = '成功 0 / 失败 0';
         }
 
+        var items = [];
         try {
-            var txns = await API.txn.list({ page: 1, size: 8 });
-            var tbody = $('#txnRecent'); tbody.innerHTML = '';
-            (txns.items || []).forEach(function (t) {
-                tbody.insertAdjacentHTML('beforeend',
-                    '<tr>' +
-                    '<td><code>' + t.txn_id + '</code></td>' +
-                    '<td>' + API.nameOfUid(t.uid) + '</td>' +
-                    '<td>' + API.nameOfMid(t.merchant_id) + '</td>' +
-                    '<td class="num">¥' + XL.utils.fmtMoney(t.amount_cents) + '</td>' +
-                    '<td>' + txnTag(t.status) + '</td>' +
-                    '<td class="mono">' + XL.utils.fmtTime(t.created_at) + '</td>' +
-                    '</tr>');
-            });
+            var txns = await API.txn.list({ page: 1, size: 100, from: range.from, to: range.to });
+            items = txns.items || [];
         } catch (_) {}
+
+        // 在线设备：今日流水里出现过的终端数（后端暂未提供设备接口）
+        var terminals = {};
+        items.forEach(function (t) { if (t.terminal_id) terminals[t.terminal_id] = 1; });
+        $('#statDevices').textContent = Object.keys(terminals).length;
+
+        var tbody = $('#txnRecent'); tbody.innerHTML = '';
+        items.slice(0, 5).forEach(function (t) {
+            tbody.insertAdjacentHTML('beforeend',
+                '<tr>' +
+                '<td><code>' + t.txn_id + '</code></td>' +
+                '<td>' + API.nameOfUid(t.uid) + '</td>' +
+                '<td>' + API.nameOfMid(t.merchant_id) + '</td>' +
+                '<td class="num">¥' + XL.utils.fmtMoney(t.amount_cents) + '</td>' +
+                '<td>' + txnTag(t.status) + '</td>' +
+                '<td class="mono">' + XL.utils.fmtTime(t.created_at) + '</td>' +
+                '</tr>');
+        });
+        if (!items.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">今日暂无交易</td></tr>';
+        }
     }
 
     // ---------- 用户管理 ----------
     async function usersMounted() {
         renderLayout(T['tpl-users'], '用户管理', '已注册掌静脉账户');
         $('#btnNewUser').addEventListener('click', promptCreateUser);
+        $('#btnUserSearch').addEventListener('click', function () { refreshUsers($('#fUserKw').value.trim()); });
+        $('#fUserKw').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') refreshUsers($('#fUserKw').value.trim());
+        });
         await refreshUsers();
     }
-    async function refreshUsers() {
+    async function refreshUsers(keyword) {
         var tbody = $('#userTbl'); tbody.innerHTML = '';
         var list;
         try {
-            list = await API.account.list();
+            list = await API.account.list({ keyword: keyword || '' });
         } catch (_) {
             tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">后端未连接，暂无用户数据</td></tr>';
             return;
@@ -272,31 +316,51 @@
         });
     }
 
-    // ---------- 交易流水 ----------
+    // ---------- 交易流水（默认今日，筛选可收起） ----------
     async function txnsMounted() {
-        renderLayout(T['tpl-txns'], '交易流水', '全量交易明细');
+        renderLayout(T['tpl-txns'], '交易流水', '默认展示今日 · 需要时展开更多筛选');
+        var today = XL.utils.today();
+        $('#fFrom').value = today;
+        $('#fTo').value = today;
+
+        $('#btnMoreFilter').addEventListener('click', function () {
+            var panel = $('#filterPanel');
+            panel.hidden = !panel.hidden;
+            this.classList.toggle('is-on', !panel.hidden);
+        });
         $('#btnSearch').addEventListener('click', function () { reloadTxns(1); });
         $('#btnReset').addEventListener('click', function () {
-            $('#fUid').value = ''; $('#fMerchant').value = ''; $('#fFrom').value = ''; $('#fTo').value = '';
+            var d = XL.utils.today();
+            $('#fUid').value = ''; $('#fMerchant').value = '';
+            $('#fFrom').value = d; $('#fTo').value = d;
             reloadTxns(1);
         });
+        // 先加载账户/商户，填名称缓存；失败不影响流水
+        try { await API.account.list(); } catch (_) {}
+        try { await API.merchant.list(); } catch (_) {}
         reloadTxns(1);
     }
     var txnPage = 1;
     async function reloadTxns(page) {
         txnPage = page || 1;
+        var fromDay = $('#fFrom').value;
+        var toDay = $('#fTo').value;
         var params = {
             page: txnPage, size: 10,
             uid: $('#fUid').value.trim(),
             merchant_id: $('#fMerchant').value.trim(),
-            from: $('#fFrom').value ? $('#fFrom').value + ' 00:00:00' : '',
-            to: $('#fTo').value ? $('#fTo').value + ' 23:59:59' : ''
+            from: fromDay ? fromDay + ' 00:00:00' : '',
+            to: toDay ? toDay + ' 23:59:59' : ''
         };
+        var today = XL.utils.today();
+        var hint = $('#txnRangeHint');
+        if (hint) hint.textContent = (fromDay === today && toDay === today) ? '今日' : (fromDay || toDay ? (fromDay || '…') + ' ~ ' + (toDay || '…') : '全部');
+
         var tbody = $('#txnTbl'); tbody.innerHTML = '';
         var r;
         try { r = await API.txn.list(params); }
         catch (_) {
-            tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">无数据（后端未连接）</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">无数据（后端未连接）</td></tr>';
             return;
         }
         (r.items || []).forEach(function (t) {
@@ -307,12 +371,10 @@
                 '<td>' + API.nameOfMid(t.merchant_id) + '</td>' +
                 '<td>¥' + XL.utils.fmtMoney(t.amount_cents) + '</td>' +
                 '<td>' + txnTag(t.status) + '</td>' +
-                '<td>' + (t.terminal_id || '—') + '</td>' +
-                '<td class="mono">' + XL.utils.fmtTime(t.created_at) + '</td>' +
                 '</tr>');
         });
         if (!(r.items || []).length) {
-            tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">暂无符合条件的流水</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">暂无符合条件的流水</td></tr>';
         }
         var total = r.total || 0;
         var totalPages = Math.max(1, Math.ceil(total / (params.size || 10)));
@@ -343,6 +405,7 @@
         $('#sAmt').textContent = XL.utils.fmtMoney(s.total_amount_cents || 0);
         $('#sCnt').textContent = s.total_count || 0;
         $('#sRate').textContent = Math.round((s.success_rate || 0) * 100);
+        if ($('#sFailed')) $('#sFailed').textContent = s.failed_count || 0;
 
         var days = s.daily || [];
         var html = '';
@@ -361,23 +424,64 @@
         $('#statDays').innerHTML = html || '<p class="xl-caption">暂无数据</p>';
     }
 
-    // ---------- 实时大屏（P2）----------
+    // ---------- 实时大屏（左 2/3 实时画面，2s 轮询）----------
     var screenTimer = null;
-    function stopScreenTimer() { if (screenTimer) { clearInterval(screenTimer); screenTimer = null; } }
+    var frameTimer = null;
+    function stopScreenTimer() {
+        if (screenTimer) { clearInterval(screenTimer); screenTimer = null; }
+        if (frameTimer) { clearInterval(frameTimer); frameTimer = null; }
+    }
     async function screenMounted() {
-        renderLayout(T['tpl-screen'], '实时大屏', '最新交易滚动 · 核心指标');
+        renderLayout(T['tpl-screen'], '实时大屏', '实时画面 · 最新交易');
         await refreshScreen();
         stopScreenTimer();
         screenTimer = setInterval(refreshScreen, 5000);
+        refreshFrame();
+        frameTimer = setInterval(refreshFrame, 2000);
     }
     function screenClock() {
         var d = new Date(), p = function (n) { return n < 10 ? '0' + n : '' + n; };
         return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
     }
+    function showFrameEmpty(text) {
+        var img = $('#scFrame');
+        var empty = $('#scFrameEmpty');
+        var meta = $('#scFrameMeta');
+        if (!img || !empty) return;
+        img.hidden = true;
+        empty.hidden = false;
+        if (meta) meta.textContent = text || '等待刷掌';
+    }
+    async function refreshFrame() {
+        if (!document.getElementById('scFrame')) { stopScreenTimer(); return; }
+        try {
+            var f = await XL.api.get('/api/frame');
+            if (!document.getElementById('scFrame')) return;
+            if (f && f.image_base64) {
+                var img = $('#scFrame');
+                img.src = 'data:image/jpeg;base64,' + f.image_base64;
+                img.hidden = false;
+                $('#scFrameEmpty').hidden = true;
+                var age = f.age_ms;
+                $('#scFrameMeta').textContent = (age === null || age === undefined)
+                    ? '实时画面'
+                    : '画面延迟 ' + (Number(age) / 1000).toFixed(1) + ' 秒';
+            } else {
+                showFrameEmpty('等待刷掌');
+            }
+        } catch (_) {
+            showFrameEmpty('等待刷掌');
+        }
+    }
     async function refreshScreen() {
         // 页面已离开（DOM 被销毁）则停止刷新
         if (!document.getElementById('scAmount')) { stopScreenTimer(); return; }
         var today = XL.utils.today();
+        // 先拉账户/商户，填充 ID→名称缓存，最新交易表才能显示姓名/店名
+        var users = 0, merchants = 0;
+        try { var ua = await API.account.list(); users = ua.filter(function (a) { return a.status === 'ACTIVE'; }).length; } catch (_) {}
+        try { var ma = await API.merchant.list(); merchants = ma.filter(function (m) { return m.status === 'ACTIVE'; }).length; } catch (_) {}
+
         var all;
         try { all = await API.txn.list({ page: 1, size: 100 }); } catch (_) { return; }
         var items = all.items || [];
@@ -390,9 +494,6 @@
         $('#scCount').textContent = todayTxns.length;
         $('#scRate').textContent = Math.round(rate * 100);
 
-        var users = 0, merchants = 0;
-        try { var ua = await API.account.list(); users = ua.filter(function (a) { return a.status === 'ACTIVE'; }).length; } catch (_) {}
-        try { var ma = await API.merchant.list(); merchants = ma.filter(function (m) { return m.status === 'ACTIVE'; }).length; } catch (_) {}
         $('#scScale').textContent = users + ' / ' + merchants;
         $('#scClock').textContent = screenClock();
 

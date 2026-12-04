@@ -38,12 +38,18 @@ ADMIN_PASS = "123456"
 # D-008 鉴权收敛：教学演示，token 不加密，仅作角色区分。
 # 登录后签发的 token 存内存（重启后需重新登录）。
 # 公开接口（收银端，无需登录）：/api/pay、/api/enroll、
-#   /api/accounts/by-template/*、/api/health、/api/auth/login。
-# 受保护接口（后台，需 Bearer token）：POST /api/accounts、
-#   POST /api/accounts/{uid}/disable、GET /api/txn、GET /api/stats、
+#   /api/accounts/by-template/*、POST /api/accounts（D-016：屏上注册）、
+#   POST /api/frame、GET /api/frame、/api/health、/api/auth/login。
+# 受保护接口（后台，需 Bearer token）：
+#   GET /api/accounts（D-015 列表）、POST /api/accounts/{uid}/disable、
+#   GET /api/txn、GET /api/stats、GET /api/merchants（D-015 列表）、
 #   POST /api/merchants、GET /api/config。
 TOKENS = set()
 _TOKENS_LOCK = threading.Lock()
+
+# D-019a：最新采集帧（内存存，不落库；POST /api/frame 写入，GET /api/frame 读取）。
+_LATEST_FRAME = None   # {"image_base64": str, "captured_at": str, "captured_ts": float}
+_FRAME_LOCK = threading.Lock()
 
 
 def issue_token():
@@ -166,6 +172,96 @@ def record_failed_txn(conn, txn_id, uid, merchant_id, amount, code,
          str(code), now_local()),
     )
     conn.commit()
+
+
+def put_frame(body):
+    """D-019a：写入最新采集帧到内存（收银端调用）。"""
+    global _LATEST_FRAME
+    img = need_str(body, "image_base64")
+    captured_at = body.get("captured_at") or now_local()
+    if not isinstance(captured_at, str) or not captured_at.strip():
+        captured_at = now_local()
+    ts = datetime.now().timestamp()
+    with _FRAME_LOCK:
+        _LATEST_FRAME = {
+            "image_base64": img,
+            "captured_at": captured_at,
+            "captured_ts": ts,
+        }
+    return {"ok": True, "captured_at": captured_at}
+
+
+def get_frame_data():
+    """D-019a：读取最新采集帧（大屏轮询）。返回 age_ms 或 null。"""
+    with _FRAME_LOCK:
+        frame = _LATEST_FRAME
+    if frame is None:
+        return {"image_base64": None, "captured_at": None, "age_ms": None}
+    age_ms = int((datetime.now().timestamp() - frame["captured_ts"]) * 1000)
+    return {
+        "image_base64": frame["image_base64"],
+        "captured_at": frame["captured_at"],
+        "age_ms": age_ms,
+    }
+
+
+def list_accounts(query):
+    """D-015：账户列表（后台），分页 + keyword 模糊匹配 uid/name/template_key。"""
+    where, args = [], []
+    keyword = query.get("keyword")
+    if keyword:
+        kw = "%" + keyword.strip() + "%"
+        where.append("(uid LIKE ? OR name LIKE ? OR template_key LIKE ?)")
+        args.extend([kw, kw, kw])
+
+    try:
+        page = max(1, int(query.get("page", 1)))
+        size = min(100, max(1, int(query.get("size", 50))))
+    except ValueError:
+        raise ApiError(2001, "page/size 必须为整数", 400)
+
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+    conn = connect()
+    try:
+        total = conn.execute("SELECT COUNT(*) FROM account" + clause, args).fetchone()[0]
+        rows = conn.execute(
+            "SELECT * FROM account" + clause +
+            " ORDER BY created_at DESC, uid LIMIT ? OFFSET ?",
+            args + [size, (page - 1) * size],
+        ).fetchall()
+        return {
+            "total": total,
+            "page": page,
+            "size": size,
+            "items": [account_dict(r) for r in rows],
+        }
+    finally:
+        conn.close()
+
+
+def list_merchants(query):
+    """D-015：商户列表（后台），分页。"""
+    try:
+        page = max(1, int(query.get("page", 1)))
+        size = min(100, max(1, int(query.get("size", 50))))
+    except ValueError:
+        raise ApiError(2001, "page/size 必须为整数", 400)
+
+    conn = connect()
+    try:
+        total = conn.execute("SELECT COUNT(*) FROM merchant").fetchone()[0]
+        rows = conn.execute(
+            "SELECT * FROM merchant ORDER BY merchant_id ASC LIMIT ? OFFSET ?",
+            [size, (page - 1) * size],
+        ).fetchall()
+        return {
+            "total": total,
+            "page": page,
+            "size": size,
+            "items": [merchant_dict(r) for r in rows],
+        }
+    finally:
+        conn.close()
 
 
 # ============================ 业务逻辑 ============================
@@ -584,6 +680,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/config":
                 self._require_auth()
                 return self._ok({"limit_cents": SINGLE_LIMIT_CENTS, "port": PORT})
+            # D-019a：大屏轮询最新采集帧（免鉴权）
+            if path == "/api/frame":
+                return self._ok(get_frame_data())
+            # D-015：账户列表（后台，需鉴权）— 必须在 /api/accounts/{uid} 之前
+            if path == "/api/accounts":
+                self._require_auth()
+                return self._ok(list_accounts(query))
             m = re.fullmatch(r"/api/accounts/by-template/(.+)", path)
             if m:
                 return self._ok(get_account_by_template(m.group(1)))
@@ -596,6 +699,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/stats":
                 self._require_auth()
                 return self._ok(get_stats(query))
+            # D-015：商户列表（后台，需鉴权）
+            if path == "/api/merchants":
+                self._require_auth()
+                return self._ok(list_merchants(query))
             raise ApiError(2001, "接口不存在：GET %s" % path, 404)
         except ApiError as e:
             self._fail(e)
@@ -608,9 +715,12 @@ class Handler(BaseHTTPRequestHandler):
             body = self._body()
             if path == "/api/auth/login":
                 return self._ok(do_login(body))
+            # D-016：POST /api/accounts 免鉴权（屏上注册，收银端直接调用）
             if path == "/api/accounts":
-                self._require_auth()
                 return self._ok(create_account(body))
+            # D-019a：收银端上传采集帧到内存（免鉴权）
+            if path == "/api/frame":
+                return self._ok(put_frame(body))
             m = re.fullmatch(r"/api/accounts/([^/]+)/disable", path)
             if m:
                 self._require_auth()

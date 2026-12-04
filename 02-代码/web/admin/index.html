@@ -9,16 +9,18 @@
     window.PALMPAY_CONFIG = {
         APP: 'admin',
         API_BASE: 'http://127.0.0.1:5080',
-        USE_MOCK: true,                 // 联调后端时改 false，走真实 /api
+        USE_MOCK: false,                // v2：默认走真实 /api
         ADMIN_USERNAME: 'admin',
         ADMIN_PASSWORD: '123456'
     };
-    window.PALMPAY_LOCAL_AUTH = true;   // 演示：admin/123456 直接通过，不走后端登录；接后端改 false
+    // shared/config.js 会重建 PALMPAY_CONFIG 且不保留 USE_MOCK，因此适配层读这个独立开关
+    window.ADMIN_USE_MOCK = false;      // true = 强制演示数据；false = 真实后端（连不上自动回落）
+    window.PALMPAY_LOCAL_AUTH = false;  // false = 走 POST /api/auth/login；后端连不上时登录页会自动降级
 </script>
 <link rel="stylesheet" href="../shared/theme/colors_and_type.css">
 <link rel="stylesheet" href="../shared/theme/components.css">
 <link rel="stylesheet" href="../shared/theme/utilities.css">
-<link rel="stylesheet" href="admin.css?v=1203b">
+<link rel="stylesheet" href="admin.css?v=1203c">
 </head>
 <body class="admin-app">
 
@@ -40,7 +42,7 @@
         <input class="input" id="loginPass" type="password" value="123456">
       </div>
       <button class="btn btn-primary btn-lg w-full" id="btnLogin">登录管理后台</button>
-      <p class="xl-caption login-tip">演示账号 admin / 123456（本地鉴权，后端未启动也可进）</p>
+      <p class="xl-caption login-tip">演示账号 admin / 123456（后端在线走真实登录，离线自动降级演示）</p>
       <div class="login-admin-link">
         <span class="xl-caption">收银台请在 PalmEnrollDemo.exe 内打开</span>
       </div>
@@ -87,34 +89,34 @@
   </div>
 </template>
 
-<!-- ====== 仪表盘 ====== -->
+<!-- ====== 仪表盘（今日口径） ====== -->
 <template id="tpl-dashboard">
   <div class="stat-row">
     <div class="stat-card card card-default">
-      <span class="xl-caption">累计交易额</span>
+      <span class="xl-caption">今日交易额</span>
       <div class="stat-num">¥ <span id="statAmount">0.00</span></div>
-      <p class="xl-caption stat-sub" id="statAmountSub">——</p>
+      <p class="xl-caption stat-sub" id="statAmountSub">成功 0 / 失败 0</p>
     </div>
     <div class="stat-card card card-default">
-      <span class="xl-caption">累计交易笔数</span>
+      <span class="xl-caption">今日交易笔数</span>
       <div class="stat-num"><span id="statCount">0</span></div>
-      <p class="xl-caption stat-sub">——</p>
+      <p class="xl-caption stat-sub">含成功与失败</p>
     </div>
     <div class="stat-card card card-default">
-      <span class="xl-caption">成功率</span>
+      <span class="xl-caption">今日成功率</span>
       <div class="stat-num"><span id="statRate">0</span>%</div>
-      <p class="xl-caption stat-sub">——</p>
+      <p class="xl-caption stat-sub">成功笔数 / 总笔数</p>
     </div>
     <div class="stat-card card card-default">
-      <span class="xl-caption">活跃账户</span>
-      <div class="stat-num"><span id="statAccounts">0</span></div>
-      <p class="xl-caption stat-sub">注册用户总数</p>
+      <span class="xl-caption">在线设备</span>
+      <div class="stat-num"><span id="statDevices">0</span></div>
+      <p class="xl-caption stat-sub">今日有交易的终端</p>
     </div>
   </div>
 
   <div class="card card-default" style="margin-top:20px">
     <div class="section-head">
-      <h2 class="xl-h4">最近交易</h2>
+      <h2 class="xl-h4">最近 5 笔交易</h2>
       <a class="btn btn-ghost btn-sm" href="#/txns">查看全部 →</a>
     </div>
     <table class="table table-striped admin-tbl">
@@ -131,7 +133,9 @@
   <div class="card card-default">
     <div class="section-head">
       <h2 class="xl-h4">用户管理</h2>
-      <div>
+      <div class="filter-row">
+        <input class="input" id="fUserKw" placeholder="UID / 姓名 / 模板键">
+        <button class="btn btn-primary btn-sm" id="btnUserSearch">搜索</button>
         <button class="btn btn-primary btn-sm" id="btnNewUser"><i data-lucide="user-plus"></i> 新建账户</button>
       </div>
     </div>
@@ -160,23 +164,29 @@
   </div>
 </template>
 
-<!-- ====== 流水 ====== -->
+<!-- ====== 流水（默认今日，筛选可收起） ====== -->
 <template id="tpl-txns">
   <div class="card card-default">
     <div class="section-head">
       <h2 class="xl-h4">交易流水</h2>
+      <div class="section-actions">
+        <span class="tag tag-primary tag-pill" id="txnRangeHint">今日</span>
+        <button class="btn btn-ghost btn-sm" id="btnMoreFilter"><i data-lucide="sliders-horizontal"></i> 更多筛选</button>
+      </div>
+    </div>
+    <div class="filter-panel" id="filterPanel" hidden>
       <div class="filter-row" id="filterRow">
-        <input class="input" id="fUid"        placeholder="UID">
-        <input class="input" id="fMerchant"   placeholder="商户 ID">
-        <input class="input" id="fFrom" type="date" value="2026-01-01">
+        <input class="input" id="fUid"      placeholder="UID">
+        <input class="input" id="fMerchant" placeholder="商户 ID">
+        <input class="input" id="fFrom" type="date">
         <input class="input" id="fTo"   type="date">
-        <button class="btn btn-primary btn-sm" id="btnSearch">筛选</button>
-        <button class="btn btn-ghost btn-sm"    id="btnReset">重置</button>
+        <button class="btn btn-primary btn-sm" id="btnSearch">查询</button>
+        <button class="btn btn-ghost btn-sm"    id="btnReset">重置为今日</button>
       </div>
     </div>
     <table class="table table-striped admin-tbl">
       <thead><tr>
-        <th>流水号</th><th>UID</th><th>商户</th><th>金额</th><th>状态</th><th>终端</th><th>时间</th>
+        <th>流水号</th><th>用户</th><th>商户</th><th>金额</th><th>状态</th>
       </tr></thead>
       <tbody id="txnTbl"></tbody>
     </table>
@@ -199,6 +209,7 @@
       <div class="stat-card card card-default"><span class="xl-caption">累计交易额</span><div class="stat-num">¥ <span id="sAmt">0.00</span></div></div>
       <div class="stat-card card card-default"><span class="xl-caption">累计笔数</span><div class="stat-num"><span id="sCnt">0</span></div></div>
       <div class="stat-card card card-default"><span class="xl-caption">成功率</span><div class="stat-num"><span id="sRate">0</span>%</div></div>
+      <div class="stat-card card card-default"><span class="xl-caption">失败笔数</span><div class="stat-num"><span id="sFailed">0</span></div></div>
     </div>
   </div>
   <div class="card card-default" style="margin-top:20px">
@@ -207,7 +218,7 @@
   </div>
 </template>
 
-<!-- ====== 实时大屏（P2）====== -->
+<!-- ====== 实时大屏（左 2/3 实时画面）====== -->
 <template id="tpl-screen">
   <div class="stat-row">
     <div class="stat-card card card-default"><span class="xl-caption">今日交易额</span><div class="stat-num">¥ <span id="scAmount">0.00</span></div></div>
@@ -215,26 +226,40 @@
     <div class="stat-card card card-default"><span class="xl-caption">今日成功率</span><div class="stat-num"><span id="scRate">0</span>%</div></div>
     <div class="stat-card card card-default"><span class="xl-caption">在线用户 / 商户</span><div class="stat-num"><span id="scScale">0 / 0</span></div></div>
   </div>
-  <div class="grid-2col" style="margin-top:20px">
-    <div class="card card-default">
-      <div class="section-head"><h2 class="xl-h4">最新交易</h2><span class="xl-caption" id="scClock">--:--:--</span></div>
-      <table class="table table-striped admin-tbl">
-        <thead><tr><th>流水号</th><th>用户</th><th>商户</th><th>金额</th><th>状态</th><th>时间</th></tr></thead>
-        <tbody id="scTxn"></tbody>
-      </table>
+
+  <div class="screen-main">
+    <div class="card card-default screen-frame-card">
+      <div class="section-head">
+        <h2 class="xl-h4">实时采集画面</h2>
+        <span class="xl-caption" id="scFrameMeta">等待刷掌</span>
+      </div>
+      <div class="frame-wrap" id="scFrameWrap">
+        <img id="scFrame" alt="实时采集画面" hidden>
+        <div class="frame-empty" id="scFrameEmpty">
+          <i data-lucide="scan-face"></i>
+          <p>等待刷掌</p>
+          <span class="xl-caption">手掌放上感应区后，这里会出现实时画面</span>
+        </div>
+      </div>
     </div>
+
     <div class="card card-default">
-      <div class="section-head"><h2 class="xl-h4">商户收款榜</h2></div>
+      <div class="section-head"><h2 class="xl-h4">商户收款榜</h2><span class="xl-caption" id="scClock">--:--:--</span></div>
       <ul class="rank-list" id="scRank"></ul>
     </div>
+  </div>
+
+  <div class="card card-default" style="margin-top:16px">
+    <div class="section-head"><h2 class="xl-h4">最新交易</h2></div>
+    <table class="table table-striped admin-tbl">
+      <thead><tr><th>流水号</th><th>用户</th><th>商户</th><th>金额</th><th>状态</th><th>时间</th></tr></thead>
+      <tbody id="scTxn"></tbody>
+    </table>
   </div>
 </template>
 
 <script src="../shared/config.js"></script>
 <script src="../shared/utils.js"></script>
-<script src="../shared/api.js"></script>
-<script src="../shared/auth.js"></script>
-<script src="../shared/router.js"></script>
 <script src="../shared/api.js"></script>
 <script src="../shared/auth.js"></script>
 <script src="../shared/router.js"></script>
@@ -252,6 +277,7 @@
 <script src="mock/data.js"></script>
 <script src="mock-bridge.js"></script>
 <script src="assets/echarts.min.js"></script>
-<script src="admin.js?v=1203a"></script>
+<script src="admin.js?v=1203c"></script>
 </body>
 </html>
+

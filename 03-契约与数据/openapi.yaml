@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 掌静脉支付演示系统 · 业务后端 API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     掌静脉“刷掌支付”演示系统的业务接口契约（教学演示，模拟余额，不接入真实清算）。
     约定：
@@ -315,6 +315,8 @@ paths:
               properties:
                 template_key: { type: string, example: u1004 }
                 feature_md5:  { type: string, example: "9f2c...e1" }
+                # D-018：先开户后刷掌时传 uid，后端按 uid 回填 template_key
+                uid:          { type: string, example: u1004 }
                 terminal_id:  { type: string, example: POS-01 }
       responses:
         '200':

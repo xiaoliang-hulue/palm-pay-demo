@@ -152,6 +152,20 @@ body.admin-app {
 
 /* ---------- 大屏 / 榜单 / 双列 ---------- */
 .grid-2col { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: 20px; }
+.screen-main { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-top: 16px; }
+.screen-frame-card { display: flex; flex-direction: column; }
+.frame-wrap {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 520px;
+  background: #0c110e; border-radius: var(--radius-md);
+  display: grid; place-items: center; overflow: hidden;
+}
+.frame-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.frame-wrap img[hidden] { display: none; }
+.frame-empty { display: grid; place-items: center; gap: 6px; color: #9aa6a0; text-align: center; padding: 24px; }
+.frame-empty[hidden] { display: none; }
+.frame-empty i { width: 44px; height: 44px; color: #6f7d76; }
+.frame-empty p { margin: 4px 0 0; font-size: 18px; color: #c9d2cd; }
+.frame-empty .xl-caption { color: #7d8a83; }
 .rank-list { list-style: none; margin: 0; padding: 0; }
 .rank-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px dashed var(--color-border-subtle); }
 .rank-list li:last-child { border-bottom: 0; }
@@ -183,3 +197,18 @@ body.admin-app {
 .modal h3 { margin: 0 0 10px; }
 .modal .modal-body { font-size: var(--text-sm); color: var(--color-text-secondary); margin-bottom: 14px; line-height: 20px; }
 .modal .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ---------- 流水页：收起式筛选 ---------- */
+.section-actions { display: flex; align-items: center; gap: 8px; }
+.filter-panel {
+  border-top: 1px dashed var(--color-border-subtle);
+  margin: 4px 0 12px; padding-top: 12px;
+}
+.filter-panel[hidden] { display: none; }
+#btnMoreFilter.is-on { background: var(--color-primary-subtle); color: var(--color-primary); }
+
+@media (max-width: 900px) {
+  .screen-main { grid-template-columns: 1fr; }
+  .frame-wrap { max-height: 340px; }
+  .section-actions { flex-wrap: wrap; }
+}
